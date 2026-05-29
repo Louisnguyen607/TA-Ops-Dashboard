@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Recruitment Dashboard 2026</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root{
+  /* Brand palette — light mode */
+  --bg:#F4F2EF;
+  --bg2:#FFFFFF;
+  --bg3:#F0EDE8;
+  --bg4:#E8E4DE;
+  --border:#DDD9D2;
+  --border2:#C8C2B8;
+  --text:#242E52;
+  --text2:#4A5268;
+  --text3:#8C8880;
+
+  /* Primary */
+  --navy:#242E52;
+  --red:#F75B37;
+  --green1:#8DD88D;
+  --grey1:#DDD8C5;
+
+  /* Secondary 1 */
+  --blue2:#02499D;
+  --red2:#842E14;
+  --green2:#CCFBC8;
+
+  /* Secondary 2 */
+  --yellow1:#FFF382;
+  --rose1:#B85D77;
+  --cyan1:#9BDDE5;
+  --teal1:#5FA395;
+
+  /* Secondary 3 */
+  --yellow2:#BF6B21;
+  --rose2:#4D2C41;
+  --cyan2:#059AB2;
+  --teal2:#28473D;
+
+  /* Semantic aliases */
+  --accent:#5FA395;   /* teal1 — positive/good */
+  --blue:#02499D;     /* blue2 */
+  --red-s:#F75B37;    /* primary red */
+  --orange:#BF6B21;   /* yellow2 */
+  --purple:#4D2C41;   /* rose2 */
+  --teal:#059AB2;     /* cyan2 */
+
+  /* Area colours */
+  --hcm:#02499D;
+  --hna:#5FA395;
+  --dna:#BF6B21;
+  --ipp:#B85D77;
+  --ntr:#842E14;
+
+  --r:10px;
+  --fh:'Syne',sans-serif;
+  --fb:'DM Sans',sans-serif;
+  --fm:'DM Mono',monospace;
+  --shadow:0 1px 3px rgba(36,46,82,.08),0 1px 2px rgba(36,46,82,.04);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--fb);font-size:13px;}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:11px 24px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;background:rgba(244,242,239,.97);backdrop-filter:blur(12px);}
+.logo{font-family:var(--fh);font-weight:800;font-size:16px;letter-spacing:-.5px;color:var(--navy);}
+.logo em{color:var(--red-s);font-style:normal;}
+.topbar-r{display:flex;align-items:center;gap:10px;}
+.live{display:flex;align-items:center;gap:5px;font-family:var(--fm);font-size:10px;color:var(--teal1);font-weight:500;}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--teal1);animation:blink 1.4s infinite;}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(95,163,149,.4)}50%{opacity:.4;box-shadow:0 0 0 5px rgba(95,163,149,0)}}
+.btn{font-family:var(--fm);font-size:11px;padding:5px 12px;border-radius:6px;border:1px solid var(--border2);background:var(--bg2);color:var(--text2);cursor:pointer;box-shadow:var(--shadow);}
+.btn:hover{color:var(--navy);border-color:var(--navy);}
+.ts{font-family:var(--fm);font-size:10px;color:var(--text3);}
+.shell{padding:16px 24px;max-width:1800px;margin:0 auto;}
+
+/* FILTER BAR */
+.fbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:9px 14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);}
+.fl{font-family:var(--fm);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;}
+select{font-family:var(--fm);font-size:11px;color:var(--text2);background:var(--bg3);border:1px solid var(--border);padding:4px 8px;border-radius:5px;cursor:pointer;outline:none;color:var(--text);}
+select:focus{border-color:var(--blue2);}
+select option{background:var(--bg2);}
+.sep{width:1px;height:16px;background:var(--border2);}
+
+/* AREA CARDS */
+.area-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px;}
+.acard{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;box-shadow:var(--shadow);}
+.acard-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px;}
+.acard-name{font-family:var(--fh);font-weight:700;font-size:17px;}
+.ac-hcm .acard-name{color:var(--hcm);} .ac-hna .acard-name{color:var(--hna);}
+.ac-dna .acard-name{color:var(--dna);} .ac-ipp .acard-name{color:var(--ipp);}
+.ac-ntr .acard-name{color:var(--ntr);}
+.acard-fr{font-family:var(--fh);font-weight:700;font-size:15px;}
+.astat{display:flex;justify-content:space-between;margin-bottom:3px;}
+.al{font-family:var(--fm);font-size:10px;color:var(--text3);}
+.av{font-family:var(--fm);font-size:11px;color:var(--text);}
+.av.r{color:var(--red-s);font-weight:500;}
+.av.o{color:var(--orange);font-weight:500;}
+.av.g{color:var(--teal1);font-weight:500;}
+.prog{height:3px;background:var(--bg3);border-radius:99px;margin-top:8px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:99px;}
+.ac-hcm .prog-fill{background:var(--hcm);} .ac-hna .prog-fill{background:var(--hna);}
+.ac-dna .prog-fill{background:var(--dna);} .ac-ipp .prog-fill{background:var(--ipp);}
+.ac-ntr .prog-fill{background:var(--ntr);}
+
+/* HERO */
+.hero{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:14px 20px;background:var(--navy);border-radius:var(--r);margin-bottom:12px;box-shadow:var(--shadow);}
+.hero-week{font-family:var(--fh);font-weight:800;font-size:26px;color:#FFF382;}
+.hero-meta{font-family:var(--fm);font-size:10px;color:rgba(255,255,255,.4);margin-top:2px;}
+.hero-kpis{display:flex;}
+.hkpi{padding:6px 16px;text-align:center;border-right:1px solid rgba(255,255,255,.1);}
+.hkpi:last-child{border-right:none;}
+.hkpi-val{font-family:var(--fh);font-weight:700;font-size:20px;line-height:1;color:#fff;}
+.hkpi-lbl{font-family:var(--fm);font-size:9px;color:rgba(255,255,255,.4);margin-top:3px;text-transform:uppercase;}
+.hero-fr{font-family:var(--fm);font-size:11px;color:rgba(255,255,255,.4);text-align:right;}
+
+/* KPI STRIP */
+.kpi-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px;}
+.kpi{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;position:relative;overflow:hidden;box-shadow:var(--shadow);}
+.kpi::after{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.k0::after{background:var(--blue2);}  .k1::after{background:var(--teal1);}
+.k2::after{background:var(--red-s);} .k3::after{background:var(--orange);}
+.k4::after{background:var(--rose1);}
+.kpi-lbl{font-family:var(--fm);font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
+.kpi-val{font-family:var(--fh);font-weight:700;font-size:26px;line-height:1;margin-bottom:2px;}
+.k0 .kpi-val{color:var(--blue2);} .k1 .kpi-val{color:var(--teal1);}
+.k2 .kpi-val{color:var(--red-s);} .k3 .kpi-val{color:var(--orange);}
+.k4 .kpi-val{color:var(--rose1);}
+.kpi-sub{font-size:11px;color:var(--text3);}
+
+/* FTE STRIP */
+.fte-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;}
+.fte-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;position:relative;overflow:hidden;box-shadow:var(--shadow);}
+.fte-card::after{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.fte-card.fte::after{background:var(--cyan2);}
+.fte-card.ft::after{background:var(--teal2);}
+.fte-card.ept::after{background:var(--rose2);}
+.fte-card.pt::after{background:var(--yellow2);}
+.fte-lbl{font-family:var(--fm);font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
+.fte-val{font-family:var(--fh);font-weight:700;font-size:26px;line-height:1;margin-bottom:2px;}
+.fte-card.fte .fte-val{color:var(--cyan2);}
+.fte-card.ft .fte-val{color:var(--teal2);}
+.fte-card.ept .fte-val{color:var(--rose2);}
+.fte-card.pt .fte-val{color:var(--yellow2);}
+.fte-sub{font-size:11px;color:var(--text3);}
+
+/* CHARTS */
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:15px;box-shadow:var(--shadow);}
+.card-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
+.card-title{font-family:var(--fh);font-weight:600;font-size:13px;color:var(--text2);}
+.card-sub{font-family:var(--fm);font-size:10px;color:var(--text3);}
+.ch{position:relative;height:210px;}
+
+/* TABLE */
+.tcard{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:15px;box-shadow:var(--shadow);}
+.tcard-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px;flex-wrap:wrap;gap:6px;}
+.twrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;}
+thead th{font-family:var(--fm);font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);white-space:nowrap;background:var(--bg3);}
+thead th.r{text-align:right;}
+thead th.fte-h{background:rgba(5,154,178,.06);color:var(--cyan2);}
+tbody td{padding:5px 8px;border-bottom:1px solid var(--border);color:var(--text2);font-size:12px;}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover td{background:var(--bg3);}
+.td-s{font-weight:600;color:var(--text);}
+.td-am{font-size:11px;color:var(--text3);}
+.mn{font-family:var(--fm);font-size:11px;text-align:right;}
+.mn.nd{color:var(--orange);font-weight:500;}
+.mn.rs{color:var(--red-s);font-weight:500;}
+.mn.gp{color:var(--teal1);font-weight:500;}
+.mn.gn{color:var(--red-s);font-weight:500;}
+.mn.tc{color:var(--cyan2);} .mn.pp{color:var(--rose2);} .mn.og{color:var(--yellow2);}
+.atag{display:inline-block;padding:2px 6px;border-radius:4px;font-family:var(--fm);font-size:9px;font-weight:600;}
+.t-hcm{background:rgba(2,73,157,.1);color:var(--hcm);}
+.t-hna{background:rgba(95,163,149,.15);color:var(--hna);}
+.t-dna{background:rgba(191,107,33,.12);color:var(--dna);}
+.t-ipp{background:rgba(184,93,119,.12);color:var(--ipp);}
+.t-ntr{background:rgba(132,46,20,.1);color:var(--ntr);}
+.mbar{display:flex;align-items:center;gap:4px;}
+.mbt{flex:1;height:5px;background:var(--bg3);border-radius:99px;overflow:hidden;min-width:30px;}
+.mbf{height:100%;border-radius:99px;}
+.c-g{background:var(--teal1);} .c-a{background:var(--orange);} .c-r{background:var(--red-s);}
+.mbp{font-family:var(--fm);font-size:9px;color:var(--text3);min-width:26px;}
+td.fte-cell{background:rgba(5,154,178,.04);}
+th.fte-divider,td.fte-divider{border-left:2px solid rgba(5,154,178,.2);}
+.pgn{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px;}
+.pgn-i{font-family:var(--fm);font-size:10px;color:var(--text3);}
+.pg{font-family:var(--fm);font-size:11px;padding:4px 10px;border-radius:5px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);cursor:pointer;}
+.pg:disabled{opacity:.3;cursor:default;}
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:280px;gap:12px;color:var(--text3);font-family:var(--fm);font-size:12px;}
+.spin{width:24px;height:24px;border:2px solid var(--border);border-top-color:var(--blue2);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px;}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo">HR<em>·</em>OPS <span style="font-family:var(--fm);font-weight:400;font-size:11px;color:var(--text3)">2026</span></div>
+  <div class="topbar-r">
+    <span class="live">LIVE</span>
+    <span class="ts" id="ts">–</span>
+    <button class="btn" onclick="loadData()">↻ Refresh</button>
+  </div>
+</div>
+
+<div class="shell">
+  <!-- Filter bar: outside #content, never destroyed -->
+  <div class="fbar">
+    <span class="fl">Week</span>
+    <select id="fWeek" onchange="onFilter()"><option value="ALL">All weeks</option></select>
+    <span class="sep"></span>
+    <span class="fl">Area</span>
+    <select id="fArea" onchange="onFilter()"><option value="ALL">All areas</option></select>
+    <span class="sep"></span>
+    <span class="fl">Store</span>
+    <select id="fStore" onchange="onFilter()"><option value="ALL">All stores</option></select>
+    <span class="sep"></span>
+    <span class="fl">Function</span>
+    <select id="fFunc" onchange="onFilter()">
+      <option value="ALL">All functions</option>
+      <option value="service">Service</option>
+      <option value="kitchen">Kitchen</option>
+      <option value="pizza">Pizza</option>
+    </select>
+  </div>
+  <div id="content">
+    <div class="loading"><div class="spin"></div><span>Loading data...</span></div>
+  </div>
+</div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbwGtMFnVeG3ucS7pcwapYqjjDqDUlk7757TOHBpqLxS_ozhFbFXiZ8AgD48cZjvLAuN/exec';
+let allStores = [];   // from summary sheet
+let weekStores = {};  // from weekly sheets: { storeName: { fte, ft, ept, pt, funcs:{svc,kit,piz} } }
+let weekList = [];
+let storePage = 1;
+const PER = 25;
+let charts = {};
+let filtersReady = false;
+
+// ── PARSE SUMMARY ─────────────────────────────────────────
+function parseSummary(rows) {
+  const hRow = rows[1]; const sRow = rows[2];
+  const AREA=1,AM=2,STORE=3,IDEAL=4;
+  const blocks=[];
+  for(let c=5;c<hRow.length;c++){
+    const h=String(hRow[c]??'').trim();
+    if(/^W\d+$/.test(h)){
+      if(blocks.length>0) blocks[blocks.length-1].end=c-1;
+      blocks.push({week:h,start:c,end:hRow.length-1});
+    }
+  }
+  blocks.forEach(b=>{
+    const cols={};
+    for(let c=b.start;c<=b.end;c++){
+      const s=String(sRow[c]??'').trim().toLowerCase();
+      const h=String(hRow[c]??'').trim().toLowerCase();
+      // Function & HC cols (from sRow)
+      if(s==='service') cols.svc=c;
+      else if(s==='kitchen') cols.kit=c;
+      else if(s==='pizza') cols.piz=c;
+      else if(s.includes('total lacking')) cols.lack=c;
+      else if(s.includes('need to hire')||s.includes('need to recruit')) cols.need=c;
+      // FTE cols (from sRow, W20+)
+      else if(s==='fte') cols.fte=c;
+      else if(s==='ft') cols.ft=c;
+      else if(s==='ept') cols.ept=c;
+      else if(s==='pt') cols.pt=c;
+      // Recruitment cols (from hRow, W14+)
+      if(h==='interview') cols.itv=c;
+      else if(h.includes('passed')) cols.pass=c;
+      else if(h.includes('new hire')) cols.hire=c;
+      else if(h==='resigned') cols.res=c;
+    }
+    b.cols=cols;
+  });
+  const stores=[];
+  for(let r=3;r<rows.length;r++){
+    const row=rows[r];
+    const store=String(row[STORE]??'').trim(); if(!store) continue;
+    const area=String(row[AREA]??'').trim();
+    const am=String(row[AM]??'').trim();
+    const ideal=pn(row[IDEAL]);
+    const weekData={};
+    blocks.forEach(b=>{
+      const c=b.cols;
+      weekData[b.week]={
+        svc:pn(row[c.svc]),kit:pn(row[c.kit]),piz:pn(row[c.piz]),
+        lack:pn(row[c.lack]),
+        need:c.need!=null?pn(row[c.need]):null,
+        itv:c.itv!=null?pn(row[c.itv]):null,
+        pass:c.pass!=null?pn(row[c.pass]):null,
+        hire:c.hire!=null?pn(row[c.hire]):null,
+        res:c.res!=null?pn(row[c.res]):null,
+        // FTE data (W20+, null if not available)
+        fte:c.fte!=null?pn(row[c.fte]):null,
+        ft: c.ft !=null?pn(row[c.ft]) :null,
+        ept:c.ept!=null?pn(row[c.ept]):null,
+        pt: c.pt !=null?pn(row[c.pt]) :null,
+      };
+    });
+    stores.push({area,am,store,ideal,weekData});
+  }
+  return {stores,blocks};
+}
+
+// ── PARSE WEEK DETAIL (FTE) ───────────────────────────────
+// W22 structure from screenshot:
+// Rows: [AM/SRM, Area, Store, Function/Total, Ideal, Actual Working, Resignation, Need to recruit,
+//        Interview, Passed Interview, New hire, HRBP note, FTE, FT, EPT, PT, Need to recruit(2)]
+// Store block: first row = Total (store name in col 2), then sub-rows per function
+function parseWeekDetail(rows) {
+  const result = {}; // { storeName: {fte,ft,ept,pt,hc,resign,need, funcs:{svc:{fte,ft,ept,pt,ideal,actual,resign,need}, kit:{...}, piz:{...}}} }
+  if (!rows || rows.length < 3) return result;
+
+  // Find header row — look for row containing "FTE" and "FT"
+  let hdrIdx = -1;
+  let colMap = {};
+  for (let r = 0; r < Math.min(10, rows.length); r++) {
+    const row = rows[r];
+    const joined = row.map(c => String(c??'').trim().toLowerCase()).join('|');
+    if (joined.includes('fte') && joined.includes(' ft') && joined.includes('ept')) {
+      hdrIdx = r;
+      row.forEach((c, i) => {
+        const v = String(c??'').trim().toLowerCase();
+        if (v === 'fte') colMap.fte = i;
+        else if (v === 'ft') colMap.ft = i;
+        else if (v === 'ept') colMap.ept = i;
+        else if (v === 'pt') colMap.pt = i;
+        else if (v.includes('actual')) colMap.actual = i;
+        else if (v.includes('resign')) colMap.resign = i;
+        else if (v === 'need to recruit' || (v.includes('need') && v.includes('recruit'))) {
+          if (colMap.need == null) colMap.need = i; // take first occurrence
+        }
+        else if (v === 'store') colMap.store = i;
+        else if (v.includes('function') || v === 'total') colMap.func = i;
+        else if (v === 'area') colMap.area = i;
+        else if (v === 'ideal' || v.includes('ideal hc')) colMap.ideal = i;
+      });
+      break;
+    }
+  }
+
+  // If header not found, try to infer from image structure:
+  // Col indices from image: Area(0/1), Store(2), Function(3), Ideal(4),
+  // Actual(5), Resign(6), Need(7), Interview(8), Passed(9), NewHire(10), HRBP(11),
+  // FTE(12), FT(13), EPT(14), PT(15), Need2(16)
+  if (hdrIdx < 0 || Object.keys(colMap).length < 4) {
+    // Scan rows for a "Total" row that has numeric FTE values
+    // Use positional guessing based on screenshot
+    colMap = { area:1, store:2, func:3, ideal:4, actual:5, resign:6, need:7,
+               itv:8, pass:9, hire:10, fte:12, ft:13, ept:14, pt:15 };
+  }
+
+  // Parse store blocks: each store has a "Total" row + function rows
+  let currentStore = null;
+  for (let r = (hdrIdx >= 0 ? hdrIdx + 2 : 2); r < rows.length; r++) {
+    const row = rows[r];
+    const funcVal = String(row[colMap.func ?? 3] ?? '').trim().toLowerCase();
+    const storeVal = String(row[colMap.store ?? 2] ?? '').trim();
+    const areaVal  = String(row[colMap.area  ?? 1] ?? '').trim();
+
+    if (!storeVal && !funcVal) continue;
+
+    // Detect Total row for a store (storeVal non-empty, funcVal = 'total' or empty)
+    if (storeVal && (funcVal === 'total' || funcVal === '')) {
+      currentStore = storeVal;
+      if (!result[currentStore]) {
+        result[currentStore] = {
+          area: areaVal,
+          hc:     pn(row[colMap.actual]),
+          resign: pn(row[colMap.resign]),
+          need:   pn(row[colMap.need]),
+          fte:    pn(row[colMap.fte]),
+          ft:     pn(row[colMap.ft]),
+          ept:    pn(row[colMap.ept]),
+          pt:     pn(row[colMap.pt]),
+          funcs:  {}
+        };
+      }
+      continue;
+    }
+
+    // Function sub-row
+    if (currentStore && funcVal && funcVal !== 'total') {
+      const key = funcVal.includes('service') ? 'svc'
+                : funcVal.includes('kitchen') ? 'kit'
+                : funcVal.includes('pizza')   ? 'piz'
+                : funcVal.includes('other')   ? 'other'
+                : funcVal;
+      result[currentStore].funcs[key] = {
+        ideal:  pn(row[colMap.ideal]),
+        actual: pn(row[colMap.actual]),
+        resign: pn(row[colMap.resign]),
+        need:   pn(row[colMap.need]),
+        fte:    pn(row[colMap.fte]),
+        ft:     pn(row[colMap.ft]),
+        ept:    pn(row[colMap.ept]),
+        pt:     pn(row[colMap.pt]),
+      };
+    }
+  }
+  return result;
+}
+
+function pn(v){
+  if(v===null||v===undefined||v===''||v==='-') return 0;
+  const s=String(v); if(s.includes('#')) return 0;
+  const n=parseFloat(s.replace(/,/g,''));
+  return isNaN(n)?0:n;
+}
+
+// ── AREA HELPERS ─────────────────────────────────────────
+function areaKey(a){
+  const u=a.toUpperCase();
+  if(u==='HCM'||u==='HUB') return 'hcm';
+  if(u==='HNA'||u==='HPH'||u==='HL') return 'hna';
+  if(u==='DNA') return 'dna';
+  if(u==='IPP'||u==='IPPUDO') return 'ipp';
+  return 'ntr';
+}
+function areaDisp(a){
+  const u=a.toUpperCase();
+  if(u==='HCM'||u==='HUB') return 'HCM';
+  if(u==='HNA'||u==='HPH'||u==='HL') return 'HNA';
+  if(u==='DNA') return 'DNA';
+  if(u==='IPP'||u==='IPPUDO') return 'IPP';
+  if(u==='NTR') return 'NTR';
+  return a;
+}
+
+// ── LOAD ─────────────────────────────────────────────────
+async function loadData(){
+  try{
+    const res=await fetch(API+'?t='+Date.now());
+    const json=await res.json();
+    // Support both old format {data} and new format {summary, weekDetail}
+    const summaryRows = json.summary || json.data;
+    const {stores,blocks}=parseSummary(summaryRows);
+    allStores=stores;
+    weekList=blocks.map(b=>b.week);
+    // Parse FTE data from latest week detail
+    if(json.weekDetail && json.weekDetail.length>0){
+      weekStores=parseWeekDetail(json.weekDetail);
+    }
+    document.getElementById('ts').textContent='Updated '+new Date(json.updated).toLocaleTimeString('en-GB');
+    populateFilters();
+    render();
+  }catch(e){
+    document.getElementById('content').innerHTML=
+      `<div class="loading"><span>⚠ Cannot load: ${e.message}</span><button class="btn" onclick="loadData()">Retry</button></div>`;
+  }
+}
+
+function populateFilters(){
+  const sw=document.getElementById('fWeek').value;
+  const sa=document.getElementById('fArea').value;
+  const ss=document.getElementById('fStore').value;
+  const latest=weekList[weekList.length-1]||'';
+  const areas=[...new Set(allStores.map(s=>areaDisp(s.area)))].sort();
+  const stores=[...new Set(allStores.map(s=>s.store))].sort();
+  setOpts('fWeek',weekList.map(w=>`<option value="${w}">${w}</option>`),sw!=='ALL'?sw:latest);
+  setOpts('fArea',areas.map(a=>`<option value="${a}">${a}</option>`),sa);
+  setOpts('fStore',stores.map(s=>`<option value="${s}">${s}</option>`),ss);
+  filtersReady=true;
+}
+function setOpts(id,opts,restore){
+  const el=document.getElementById(id);
+  const labels={fWeek:'All weeks',fArea:'All areas',fStore:'All stores'};
+  el.innerHTML=`<option value="ALL">${labels[id]||'All'}</option>`+opts.join('');
+  if(restore&&[...el.options].some(o=>o.value===restore)) el.value=restore;
+}
+function getF(){
+  return{
+    week:document.getElementById('fWeek').value,
+    area:document.getElementById('fArea').value,
+    store:document.getElementById('fStore').value,
+    func:document.getElementById('fFunc').value,
+  };
+}
+function onFilter(){storePage=1;render();}
+
+// ── METRICS ──────────────────────────────────────────────
+function calcMetrics(stores,week){
+  let ideal=0,lack=0,need=0,res=0,hire=0,itv=0,pass=0,svc=0,kit=0,piz=0;
+  let fte=0,ft=0,ept=0,pt=0;
+  let hasFte=false;
+  const seenFte=new Set(); // prevent double-counting FTE if store appears multiple times
+  stores.forEach(s=>{
+    ideal+=s.ideal;
+    const w=s.weekData[week]; if(!w) return;
+    lack+=w.lack; svc+=w.svc; kit+=w.kit; piz+=w.piz;
+    need+=(w.need!=null)?pn(w.need):(w.lack<0?-w.lack:0);
+    if(w.res!==null) res+=w.res;
+    if(w.hire!==null) hire+=w.hire;
+    if(w.itv!==null) itv+=w.itv;
+    if(w.pass!==null) pass+=w.pass;
+    // FTE: only add once per store (W20+), use total FTE value only
+    if(w.fte!==null && !seenFte.has(s.store)){
+      seenFte.add(s.store);
+      fte+=w.fte; ft+=w.ft??0; ept+=w.ept??0; pt+=w.pt??0; hasFte=true;
+    }
+  });
+  // Round all to integers
+  need=Math.round(need);
+  fte=Math.round(fte); ft=Math.round(ft); ept=Math.round(ept); pt=Math.round(pt);
+  const actual=Math.max(0,ideal+lack);
+  const fr=ideal>0?Math.round(actual/ideal*100):0;
+  const svcActual=Math.max(0,ideal+svc);
+  const kitActual=Math.max(0,ideal+kit);
+  const pizActual=Math.max(0,ideal+piz);
+  return{ideal,actual,lack,need,res,hire,itv,pass,svc,kit,piz,fr,svcActual,kitActual,pizActual,fte,ft,ept,pt};
+}
+
+function areaMetrics(week){
+  return['HCM','HNA','DNA','IPP','NTR'].map(a=>{
+    const rows=allStores.filter(s=>areaDisp(s.area)===a);
+    if(!rows.length) return null;
+    const m=calcMetrics(rows,week);
+    return{name:a,...m};
+  }).filter(Boolean).filter(a=>a.ideal>0||a.need>0);
+}
+
+// ── RENDER ────────────────────────────────────────────────
+function render(){
+  if(!filtersReady) return;
+  const f=getF();
+  const activeWeek=f.week==='ALL'?weekList[weekList.length-1]:f.week;
+
+  let filt=allStores;
+  if(f.area!=='ALL') filt=filt.filter(s=>areaDisp(s.area)===f.area);
+  if(f.store!=='ALL') filt=filt.filter(s=>s.store===f.store);
+
+  const m=calcMetrics(filt,activeWeek);
+  const amd=areaMetrics(activeWeek);
+  const trend=weekList.map(w=>({week:w,...calcMetrics(filt,w)}));
+
+  let html='';
+
+  // ── AREA CARDS ──
+  html+=`<div class="area-row">`;
+  amd.forEach(a=>{
+    const ak=a.name.toLowerCase();
+    const pct=a.ideal>0?Math.min(Math.round(a.actual/a.ideal*100),100):0;
+    const fc=pct>=90?'var(--teal1)':pct>=70?'var(--orange)':'var(--red-s)';
+    html+=`<div class="acard ac-${ak}">
+      <div class="acard-top"><div class="acard-name">${a.name}</div><div class="acard-fr" style="color:${fc}">${pct}%</div></div>
+      <div class="astat"><span class="al">Ideal HC</span><span class="av">${a.ideal}</span></div>
+      <div class="astat"><span class="al">Actual HC</span><span class="av">${a.actual}</span></div>
+      <div class="astat"><span class="al">Resigned</span><span class="av r">${a.res}</span></div>
+      <div class="astat"><span class="al">Need Recruit</span><span class="av o">${a.need}</span></div>
+      <div class="astat"><span class="al">New Hire</span><span class="av g">${a.hire}</span></div>
+      <div class="astat"><span class="al">FTE / FT</span><span class="av" style="color:var(--cyan2)">${a.fte>0||a.ft>0?a.fte+' / '+a.ft:'–'}</span></div>
+      <div class="prog"><div class="prog-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  });
+  html+=`</div>`;
+
+  // ── HERO ──
+  html+=`<div class="hero">
+    <div>
+      <div class="hero-week">${activeWeek}</div>
+      <div class="hero-meta">${f.week==='ALL'?'Latest week':'Selected week'} · ${filt.length} stores</div>
+    </div>
+    <div class="hero-kpis">
+      <div class="hkpi"><div class="hkpi-val" style="color:#FFF382">${m.ideal}</div><div class="hkpi-lbl">Ideal HC</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:#CCFBC8">${m.actual}</div><div class="hkpi-lbl">Actual HC</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:#F75B37">${m.res}</div><div class="hkpi-lbl">Resigned</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:#FFB020">${m.need}</div><div class="hkpi-lbl">Need Recruit</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:#9BDDE5">${m.hire}</div><div class="hkpi-lbl">New Hire</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:rgba(255,255,255,.7)">${m.itv}</div><div class="hkpi-lbl">Interview</div></div>
+      <div class="hkpi"><div class="hkpi-val" style="color:#CCFBC8">${m.pass}</div><div class="hkpi-lbl">Passed</div></div>
+    </div>
+    <div class="hero-fr">Fill Rate<br><span style="font-family:var(--fh);font-size:26px;color:${m.fr>=90?'var(--teal1)':m.fr>=70?'var(--orange)':'var(--red-s)'}">${m.fr}%</span></div>
+  </div>`;
+
+  // ── KPI STRIP ──
+  html+=`<div class="kpi-strip">
+    <div class="kpi k0"><div class="kpi-lbl">Ideal Headcount</div><div class="kpi-val">${m.ideal}</div><div class="kpi-sub">Target</div></div>
+    <div class="kpi k1"><div class="kpi-lbl">Actual Headcount</div><div class="kpi-val">${m.actual}</div><div class="kpi-sub">Current staff</div></div>
+    <div class="kpi k2"><div class="kpi-lbl">Resigned</div><div class="kpi-val">${m.res}</div><div class="kpi-sub">This week</div></div>
+    <div class="kpi k3"><div class="kpi-lbl">Need to Recruit</div><div class="kpi-val">${m.need}</div><div class="kpi-sub">Open positions</div></div>
+    <div class="kpi k4"><div class="kpi-lbl">Fill Rate</div><div class="kpi-val">${m.fr}%</div><div class="kpi-sub">Actual / Ideal</div></div>
+  </div>`;
+
+  // ── FTE STRIP ──
+  const fteAvail = m.fte > 0 || m.ft > 0;
+  const fv = v => fteAvail ? v : '–';
+  html+=`<div class="fte-strip">
+    <div class="fte-card fte"><div class="fte-lbl">Total FTE</div><div class="fte-val">${fv(m.fte)}</div><div class="fte-sub">Full-time equivalent${!fteAvail?' · N/A before W20':''}</div></div>
+    <div class="fte-card ft"><div class="fte-lbl">FT — Full Time</div><div class="fte-val">${fv(m.ft)}</div><div class="fte-sub">Full-time headcount</div></div>
+    <div class="fte-card ept"><div class="fte-lbl">EPT — Extended PT</div><div class="fte-val">${fv(m.ept)}</div><div class="fte-sub">Extended part-time</div></div>
+    <div class="fte-card pt"><div class="fte-lbl">PT — Part Time</div><div class="fte-val">${fv(m.pt)}</div><div class="fte-sub">Part-time headcount</div></div>
+  </div>`;
+
+  // ── CHARTS ──
+  html+=`<div class="charts-grid">
+    <div class="card">
+      <div class="card-hd"><span class="card-title">Resigned vs New Hire — Weekly Trend</span><span class="card-sub">W1 → ${weekList[weekList.length-1]}</span></div>
+      <div class="ch"><canvas id="cTrend"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-title">Headcount by Function</span><span class="card-sub">${activeWeek} · each bar = % of Ideal HC</span></div>
+      <div class="ch"><canvas id="cFunc"></canvas></div>
+    </div>
+  </div>`;
+
+  // ── STORE TABLE ──
+  const trows=buildStoreRows(filt,activeWeek,f.func);
+  const totalPages=Math.max(1,Math.ceil(trows.length/PER));
+  storePage=Math.min(storePage,totalPages);
+  const page=trows.slice((storePage-1)*PER,storePage*PER);
+
+  html+=`<div class="tcard">
+    <div class="tcard-hd">
+      <span class="card-title">Store Detail <span style="font-family:var(--fm);font-size:10px;color:var(--text3);font-weight:400">${trows.length} stores</span></span>
+    </div>
+    <div class="twrap"><table>
+      <thead><tr>
+        <th>Area</th><th>Store</th><th>AM/SRM</th>
+        <th class="r">Ideal</th><th class="r">Actual</th>
+        <th class="r">Svc</th><th class="r">Kit</th><th class="r">Piz</th>
+        <th class="r">Resigned</th><th class="r">Need</th>
+        <th class="r">Itv</th><th class="r">Passed</th><th class="r">Hire</th>
+        <th style="min-width:80px">Fill%</th><th class="r">Gap</th>
+        <th class="r fte-h fte-divider">FTE</th>
+        <th class="r fte-h">FT</th>
+        <th class="r fte-h">EPT</th>
+        <th class="r fte-h">PT</th>
+      </tr></thead>
+      <tbody>${page.map(r=>{
+        const ak=areaKey(r.area);
+        const ad=areaDisp(r.area);
+        const pct=r.ideal>0?Math.min(Math.round(r.actual/r.ideal*100),100):0;
+        const cls=pct>=90?'c-g':pct>=70?'c-a':'c-r';
+        const gap=r.actual-r.ideal;
+        const dash=(v,c)=>v!==0?`<td class="mn ${c}">${v}</td>`:`<td class="mn" style="color:var(--text3)">–</td>`;
+        return`<tr>
+          <td><span class="atag t-${ak}">${ad}</span></td>
+          <td class="td-s">${r.store}</td>
+          <td class="td-am">${r.am}</td>
+          <td class="mn">${r.ideal}</td>
+          <td class="mn">${r.actual}</td>
+          <td class="mn ${r.svc<0?'rs':''}">${r.svc!==0?(r.svc>0?'+':'')+r.svc:'–'}</td>
+          <td class="mn ${r.kit<0?'rs':''}">${r.kit!==0?(r.kit>0?'+':'')+r.kit:'–'}</td>
+          <td class="mn ${r.piz<0?'rs':''}">${r.piz!==0?(r.piz>0?'+':'')+r.piz:'–'}</td>
+          ${dash(r.res,'rs')}
+          <td class="mn nd">${r.need>0?r.need:r.need<0?r.need:'–'}</td>
+          ${dash(r.itv,'')}${dash(r.pass,'gp')}${dash(r.hire,'gp')}
+          <td><div class="mbar"><div class="mbt"><div class="mbf ${cls}" style="width:${pct}%"></div></div><span class="mbp">${pct}%</span></div></td>
+          <td class="mn ${gap>=0?'gp':'gn'}">${gap>=0?'+':''}${gap}</td>
+          <td class="mn tc fte-cell fte-divider">${r.fte!=null?r.fte:'–'}</td>
+          <td class="mn tc fte-cell">${r.ft!=null?r.ft:'–'}</td>
+          <td class="mn pp fte-cell">${r.ept!=null?r.ept:'–'}</td>
+          <td class="mn og fte-cell">${r.pt!=null?r.pt:'–'}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <div class="pgn">
+      <span class="pgn-i">Page ${storePage}/${totalPages} · ${trows.length} stores</span>
+      <button class="pg" onclick="changePage(-1)" ${storePage<=1?'disabled':''}>← Prev</button>
+      <button class="pg" onclick="changePage(1)" ${storePage>=totalPages?'disabled':''}>Next →</button>
+    </div>
+  </div>`;
+
+  document.getElementById('content').innerHTML=html;
+  destroyCharts();
+  drawTrend(trend);
+  drawFunc(m);
+}
+
+function buildStoreRows(stores,week,func){
+  return stores.map(s=>{
+    const w=s.weekData[week]||{};
+    const lack=w.lack??0;
+    const actual=Math.max(0,s.ideal+lack);
+    return{
+      area:s.area,store:s.store,am:s.am,
+      ideal:s.ideal,actual,
+      svc:w.svc??0,kit:w.kit??0,piz:w.piz??0,
+      need:(w.need!=null)?Math.round(w.need):(lack<0?-lack:0),
+      res:w.res??0,itv:w.itv??0,pass:w.pass??0,hire:w.hire??0,
+      // FTE from weekData (W20+), rounded to 0 decimal
+      fte: w.fte!=null?Math.round(w.fte):null,
+      ft:  w.ft !=null?Math.round(w.ft) :null,
+      ept: w.ept!=null?Math.round(w.ept):null,
+      pt:  w.pt !=null?Math.round(w.pt) :null,
+    };
+  }).filter(r=>{
+    if(func==='service') return r.svc!==0;
+    if(func==='kitchen') return r.kit!==0;
+    if(func==='pizza') return r.piz!==0;
+    return true;
+  }).sort((a,b)=>b.need-a.need);
+}
+
+function destroyCharts(){
+  Object.values(charts).forEach(c=>{try{c.destroy();}catch(e){}});
+  charts={};
+}
+
+const CO={
+  responsive:true,maintainAspectRatio:false,
+  plugins:{legend:{labels:{color:'#4A5268',font:{family:'DM Mono',size:10},boxWidth:10,padding:12}}},
+  scales:{
+    x:{ticks:{color:'#8C8880',font:{family:'DM Mono',size:10}},grid:{color:'rgba(200,194,184,.4)'}},
+    y:{ticks:{color:'#8C8880',font:{family:'DM Mono',size:10}},grid:{color:'rgba(200,194,184,.4)'}}
+  }
+};
+
+function drawTrend(data){
+  const el=document.getElementById('cTrend'); if(!el) return;
+  const d=data.slice(-16);
+  charts.trend=new Chart(el,{
+    type:'line',
+    data:{
+      labels:d.map(x=>x.week),
+      datasets:[
+        {label:'Resigned',data:d.map(x=>x.res),borderColor:'#F75B37',backgroundColor:'rgba(247,91,55,.08)',tension:.4,pointRadius:3,borderWidth:2,fill:true},
+        {label:'New Hire',data:d.map(x=>x.hire),borderColor:'#5FA395',backgroundColor:'rgba(95,163,149,.08)',tension:.4,pointRadius:3,borderWidth:2,fill:true},
+      ]
+    },
+    options:{...CO,scales:{x:{...CO.scales.x},y:{...CO.scales.y,min:0,ticks:{color:'#8C8880',font:{family:'DM Mono',size:10}},grid:{color:'rgba(200,194,184,.4)'}}}}
+  });
+}
+
+function drawFunc(m){
+  const el=document.getElementById('cFunc'); if(!el) return;
+  const ideal=m.ideal||1;
+  const p=v=>parseFloat(Math.max(v/ideal*100,0).toFixed(1));
+
+  // Per function: actual = ideal + lacking (lacking is negative when short)
+  // actual_svc = ideal + svc (svc is the delta)
+  const svcActPct = p(m.svcActual);
+  const kitActPct = p(m.kitActual);
+  const pizActPct = p(m.pizActual);
+
+  // Resigned per func: use total resigned / 3 as estimate (not tracked per func in summary)
+  const resEach = p(m.res / 3);
+
+  // Need per func = abs(lacking)
+  const svcNeedPct = p(Math.abs(m.svc));
+  const kitNeedPct = p(Math.abs(m.kit));
+  const pizNeedPct = p(Math.abs(m.piz));
+
+  // Gap = whatever's left to reach 100%
+  const gap = fn => Math.max(parseFloat((100 - fn.act - fn.res - fn.need).toFixed(1)), 0);
+  const svcGap = gap({act:svcActPct, res:resEach, need:svcNeedPct});
+  const kitGap = gap({act:kitActPct, res:resEach, need:kitNeedPct});
+  const pizGap = gap({act:pizActPct, res:resEach, need:pizNeedPct});
+
+  charts.func=new Chart(el,{
+    type:'bar',
+    data:{
+      labels:['Service','Kitchen','Pizza'],
+      datasets:[
+        {label:'Actual HC',       data:[svcActPct, kitActPct, pizActPct], backgroundColor:'#5FA395', borderWidth:0, stack:'s',
+         borderRadius:{topLeft:0,topRight:0,bottomLeft:5,bottomRight:5}},
+        {label:'Resigned',        data:[resEach,   resEach,   resEach],   backgroundColor:'#F75B37', borderWidth:0, stack:'s'},
+        {label:'Need to Recruit', data:[svcNeedPct,kitNeedPct,pizNeedPct],backgroundColor:'#BF6B21', borderWidth:0, stack:'s'},
+        {label:'Gap',             data:[svcGap,    kitGap,    pizGap],    backgroundColor:'#E8E4DE', borderWidth:0, stack:'s',
+         borderRadius:{topLeft:5,topRight:5,bottomLeft:0,bottomRight:0}},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{position:'bottom',labels:{color:'#4A5268',font:{family:'DM Mono',size:10},boxWidth:10,padding:12}},
+        tooltip:{callbacks:{label:ctx=>{
+          const hc=Math.round(ctx.parsed.y*ideal/100);
+          return ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}% ≈ ${hc} HC`;
+        }}}
+      },
+      scales:{
+        x:{stacked:true,ticks:{color:'#4A5268',font:{family:'DM Mono',size:11}},grid:{display:false}},
+        y:{stacked:true,min:0,max:100,ticks:{color:'#8C8880',font:{family:'DM Mono',size:10},callback:v=>v+'%'},grid:{color:'rgba(200,194,184,.4)'}}
+      }
+    }
+  });
+}
+
+function changePage(dir){storePage+=dir;render();}
+loadData();
+setInterval(loadData,5*60*1000);
+</script>
+</body>
+</html>
