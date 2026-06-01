@@ -151,6 +151,23 @@ select option{background:var(--bg2);}
 
 /* CHARTS */
 .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+/* Table column widths */
+th.th-area,td.td-area{width:44px;min-width:44px}
+th.th-store,td.td-store{min-width:52px;max-width:80px}
+th.th-am,td.td-amcol{min-width:72px;max-width:90px;white-space:normal;line-height:1.2}
+th.th-num,th.r.th-num{width:40px;min-width:36px}
+th.th-func,th.r.th-func{width:36px;min-width:30px}
+th.th-bar,td.th-bar{min-width:90px}
+/* First 3 column background highlights */
+td.td-area{background:rgba(2,73,157,0.06)}
+td.td-store{background:rgba(2,73,157,0.04);font-weight:600}
+td.td-amcol{background:rgba(95,163,149,0.07);font-size:10px;color:var(--text2)}
+.charts-2col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+.overall-card{display:flex;flex-direction:column;}
+.overall-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1;}
+.overall-region{display:flex;flex-direction:column;gap:4px;}
+.overall-region-label{font-family:var(--fh);font-weight:700;font-size:11px;}
+.ch-sm{position:relative;height:120px;}
 .card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:15px;box-shadow:var(--shadow);}
 .card-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
 .card-title{font-family:var(--fh);font-weight:600;font-size:13px;color:var(--text2);}
@@ -237,8 +254,9 @@ th.fte-divider,td.fte-divider{border-left:2px solid rgba(5,154,178,.2);}
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbwGtMFnVeG3ucS7pcwapYqjjDqDUlk7757TOHBpqLxS_ozhFbFXiZ8AgD48cZjvLAuN/exec';
-let allStores = [];   // from summary sheet
-let weekStores = {};  // from weekly sheets: { storeName: { fte, ft, ept, pt, funcs:{svc,kit,piz} } }
+let allStores = [];      // from summary sheet
+let allWeeklyData = {}; // { weekName: { storeName: {...} } }
+let overallData   = {}; // { region: { join:[12], quit:[12] } }
 let weekList = [];
 let storePage = 1;
 const PER = 25;
@@ -311,102 +329,194 @@ function parseSummary(rows) {
   return {stores,blocks};
 }
 
-// ── PARSE WEEK DETAIL (FTE) ───────────────────────────────
-// W22 structure from screenshot:
-// Rows: [AM/SRM, Area, Store, Function/Total, Ideal, Actual Working, Resignation, Need to recruit,
-//        Interview, Passed Interview, New hire, HRBP note, FTE, FT, EPT, PT, Need to recruit(2)]
-// Store block: first row = Total (store name in col 2), then sub-rows per function
-function parseWeekDetail(rows) {
-  const result = {}; // { storeName: {fte,ft,ept,pt,hc,resign,need, funcs:{svc:{fte,ft,ept,pt,ideal,actual,resign,need}, kit:{...}, piz:{...}}} }
-  if (!rows || rows.length < 3) return result;
+// ── PARSE WEEKLY SHEETS (W20, W21, W22...) ───────────────
+// Sheet structure (from screenshot):
+// - First few rows: merged header rows (Week number, Dept labels, color bands)
+// - Then a row with: AM/SRM | Area | Store | Total | Requested HC | Actual Working |
+//                    Resignation | Need to recruit | Interview | Passed Interview | New hire | ...
+// - Data rows: each store has 1 "Total" row + function sub-rows
+//
+// Key insight: the data row header ("AM/SRM","Area","Store","Total") is the LAST header row
+// before actual data. We find it by looking for a row where col[2]="Store" AND col[3]="Total"
+// OR by scanning for the row that contains BOTH "Area" and "Store" and "Total" as cell values.
+function parseWeeklySheet(rows) {
+  if (!rows || rows.length < 3) return {};
+  const result = {};
 
-  // Find header row — look for row containing "FTE" and "FT"
-  let hdrIdx = -1;
-  let colMap = {};
-  for (let r = 0; r < Math.min(10, rows.length); r++) {
+  // ── Step 1: Find the column-header row ──
+  // It's the row containing "Store" in col 2 and "Total" in col 3
+  // OR containing both "Area" and "Actual" text
+  let hdrRow = -1;
+  let cMap = null;
+
+  for (let r = 0; r < Math.min(12, rows.length); r++) {
     const row = rows[r];
-    const joined = row.map(c => String(c??'').trim().toLowerCase()).join('|');
-    if (joined.includes('fte') && joined.includes(' ft') && joined.includes('ept')) {
-      hdrIdx = r;
-      row.forEach((c, i) => {
-        const v = String(c??'').trim().toLowerCase();
-        if (v === 'fte') colMap.fte = i;
-        else if (v === 'ft') colMap.ft = i;
-        else if (v === 'ept') colMap.ept = i;
-        else if (v === 'pt') colMap.pt = i;
-        else if (v.includes('actual')) colMap.actual = i;
-        else if (v.includes('resign')) colMap.resign = i;
-        else if (v === 'need to recruit' || (v.includes('need') && v.includes('recruit'))) {
-          if (colMap.need == null) colMap.need = i; // take first occurrence
-        }
-        else if (v === 'store') colMap.store = i;
-        else if (v.includes('function') || v === 'total') colMap.func = i;
-        else if (v === 'area') colMap.area = i;
-        else if (v === 'ideal' || v.includes('ideal hc')) colMap.ideal = i;
+    const cells = row.map(c => String(c ?? '').trim());
+    const lc    = cells.map(c => c.toLowerCase());
+
+    // Look for the definitive header row: has "store" and ("actual working" or "actual")
+    const hasStore  = lc.includes('store');
+    const hasActual = lc.some(v => v.includes('actual'));
+    const hasArea   = lc.includes('area');
+
+    if (hasStore && hasActual && hasArea) {
+      hdrRow = r;
+      // Build cMap from this row
+      cMap = {};
+      lc.forEach((v, i) => {
+        if      (v === 'area')                                         cMap.area   = i;
+        else if (v === 'store')                                        cMap.store  = i;
+        // col 3 is "Total" label for function column
+        else if (v === 'total' && cMap.func == null)                   cMap.func   = i;
+        else if (v.includes('requested') || v === 'ideal hc')         cMap.ideal  = i;
+        else if (v.includes('actual'))                                 cMap.actual = i;
+        else if (v.includes('resign'))                                 cMap.resign = i;
+        else if (v.includes('need') && cMap.need == null)             cMap.need   = i;
+        else if (v === 'interview')                                    cMap.itv    = i;
+        else if (v.includes('passed'))                                 cMap.pass   = i;
+        else if (v.includes('new hire'))                               cMap.hire   = i;
+        else if (v === 'fte')                                          cMap.fte    = i;
+        else if (v === 'ft')                                           cMap.ft     = i;
+        else if (v === 'ept')                                          cMap.ept    = i;
+        else if (v === 'pt')                                           cMap.pt     = i;
       });
       break;
     }
   }
 
-  // If header not found, try to infer from image structure:
-  // Col indices from image: Area(0/1), Store(2), Function(3), Ideal(4),
-  // Actual(5), Resign(6), Need(7), Interview(8), Passed(9), NewHire(10), HRBP(11),
-  // FTE(12), FT(13), EPT(14), PT(15), Need2(16)
-  if (hdrIdx < 0 || Object.keys(colMap).length < 4) {
-    // Scan rows for a "Total" row that has numeric FTE values
-    // Use positional guessing based on screenshot
-    colMap = { area:1, store:2, func:3, ideal:4, actual:5, resign:6, need:7,
-               itv:8, pass:9, hire:10, fte:12, ft:13, ept:14, pt:15 };
+  // ── Step 2: If header not found, use hardcoded positions from screenshot ──
+  // Screenshot columns: AM/SRM(0) | Area(1) | Store(2) | Function/Total(3) |
+  //   Requested HC(4) | Actual Working(5) | Resignation(6) | Need to recruit(7) |
+  //   Interview(8) | Passed Interview(9) | New hire(10) | HRBP note(11) |
+  //   FTE(12) | FT(13) | EPT(14) | PT(15) | Need to recruit 2(16)
+  if (!cMap || cMap.actual == null) {
+    cMap = { area:1, store:2, func:3, ideal:4, actual:5,
+             resign:6, need:7, itv:8, pass:9, hire:10,
+             fte:12, ft:13, ept:14, pt:15 };
+    hdrRow = -1; // will start scanning from row 0 looking for data
   }
 
-  // Parse store blocks: each store has a "Total" row + function rows
-  let currentStore = null;
-  for (let r = (hdrIdx >= 0 ? hdrIdx + 2 : 2); r < rows.length; r++) {
-    const row = rows[r];
-    const funcVal = String(row[colMap.func ?? 3] ?? '').trim().toLowerCase();
-    const storeVal = String(row[colMap.store ?? 2] ?? '').trim();
-    const areaVal  = String(row[colMap.area  ?? 1] ?? '').trim();
+  // ── Step 3: Parse data rows ──
+  // Start from row after header (or scan all rows if header not found)
+  const startRow = hdrRow >= 0 ? hdrRow + 1 : 0;
+  let curStore = null;
+  let curArea  = '';
 
-    if (!storeVal && !funcVal) continue;
+  for (let r = startRow; r < rows.length; r++) {
+    const row   = rows[r];
+    const rawArea  = String(row[cMap.area]  ?? '').trim();
+    const rawStore = String(row[cMap.store] ?? '').trim();
+    const rawFunc  = String(row[cMap.func]  ?? '').trim();
+    const lFunc    = rawFunc.toLowerCase();
 
-    // Detect Total row for a store (storeVal non-empty, funcVal = 'total' or empty)
-    if (storeVal && (funcVal === 'total' || funcVal === '')) {
-      currentStore = storeVal;
-      if (!result[currentStore]) {
-        result[currentStore] = {
-          area: areaVal,
-          hc:     pn(row[colMap.actual]),
-          resign: pn(row[colMap.resign]),
-          need:   pn(row[colMap.need]),
-          fte:    pn(row[colMap.fte]),
-          ft:     pn(row[colMap.ft]),
-          ept:    pn(row[colMap.ept]),
-          pt:     pn(row[colMap.pt]),
-          funcs:  {}
+    // Skip completely empty rows
+    if (!rawArea && !rawStore && !rawFunc) continue;
+    // Skip the grand-total row (no store name, no area, func = "Total")
+    if (!rawStore && lFunc === 'total') continue;
+    // Skip rows that look like header rows
+    if (rawStore.toLowerCase() === 'store') continue;
+
+    const isStoreTotal = rawStore !== '' && (rawFunc === 'Total' || rawFunc === '');
+
+    if (isStoreTotal) {
+      curStore = rawStore;
+      curArea  = rawArea || curArea;
+      result[curStore] = {
+        area:   curArea,
+        ideal:  pn(row[cMap.ideal]),
+        actual: pn(row[cMap.actual]),
+        resign: pn(row[cMap.resign]),
+        need:   Math.abs(pn(row[cMap.need])),
+        itv:    pn(row[cMap.itv]),
+        pass:   pn(row[cMap.pass]),
+        hire:   pn(row[cMap.hire]),
+        fte:    pn(row[cMap.fte]),
+        ft:     pn(row[cMap.ft]),
+        ept:    pn(row[cMap.ept]),
+        pt:     pn(row[cMap.pt]),
+        funcs:  {}
+      };
+    } else if (curStore && rawFunc && rawFunc !== 'Total') {
+      const key = lFunc.includes('service') ? 'svc'
+                : lFunc.includes('kitchen') ? 'kit'
+                : lFunc.includes('pizza')   ? 'piz'
+                : lFunc.includes('other')   ? 'other'
+                : lFunc;
+      if (result[curStore]) {
+        result[curStore].funcs[key] = {
+          ideal:  pn(row[cMap.ideal]),
+          actual: pn(row[cMap.actual]),
+          resign: pn(row[cMap.resign]),
+          need:   Math.abs(pn(row[cMap.need])),
+          itv:    pn(row[cMap.itv]),
+          pass:   pn(row[cMap.pass]),
+          hire:   pn(row[cMap.hire]),
+          fte:    pn(row[cMap.fte]),
+          ft:     pn(row[cMap.ft]),
+          ept:    pn(row[cMap.ept]),
+          pt:     pn(row[cMap.pt]),
         };
       }
-      continue;
-    }
-
-    // Function sub-row
-    if (currentStore && funcVal && funcVal !== 'total') {
-      const key = funcVal.includes('service') ? 'svc'
-                : funcVal.includes('kitchen') ? 'kit'
-                : funcVal.includes('pizza')   ? 'piz'
-                : funcVal.includes('other')   ? 'other'
-                : funcVal;
-      result[currentStore].funcs[key] = {
-        ideal:  pn(row[colMap.ideal]),
-        actual: pn(row[colMap.actual]),
-        resign: pn(row[colMap.resign]),
-        need:   pn(row[colMap.need]),
-        fte:    pn(row[colMap.fte]),
-        ft:     pn(row[colMap.ft]),
-        ept:    pn(row[colMap.ept]),
-        pt:     pn(row[colMap.pt]),
-      };
     }
   }
+  return result;
+}
+
+// ── PARSE OVERALL BY MONTH ───────────────────────────────
+// Actual JSON structure (confirmed from API):
+// Row 0: [2026, "", "", ...]
+// Row 1: ["", "", "", "", "", "", "", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "Total"]
+// Row 2: ["", "North", "Join", "", "", "", "", 112, 48, 144, 91, 103, 0, ...]
+// Row 3: ["", "", "Quit", "", "", "", "", 61, 110, 132, 101, 81, 8, ...]
+// Row 4: ["", "South", "", ...]  ← delta row (no Join/Quit)
+// Row 5: ["", "", "Join", ...]
+// Key: col 1 = region (only on first row of group), col 2 = "Join"/"Quit", startCol = 7
+function parseOverall(rows) {
+  if (!rows || rows.length < 2) return {};
+  const result = {};
+  const MONTHS = 12;
+
+  // Confirmed from API response:
+  // region name is in col index 1
+  // join/quit label is in col index 2
+  // month data starts at col index 7
+  const regionCol = 1;
+  const typeCol   = 2;
+  const startCol  = 7;
+
+  let curRegion = null;
+  rows.forEach(row => {
+    const regionRaw = String(row[regionCol] ?? '').trim();
+    const typeRaw   = String(row[typeCol]   ?? '').trim().toLowerCase();
+
+    // Update current region if col 1 has a non-empty, non-numeric value
+    if (regionRaw && regionRaw !== '2026' && !/^\d+$/.test(regionRaw) && regionRaw !== 'IPPUDO') {
+      curRegion = regionRaw;
+    }
+    if (!curRegion) return;
+
+    const isJoin = typeRaw === 'join' || typeRaw === 'join ';
+    const isQuit = typeRaw === 'quit' || typeRaw === 'quit ';
+    if (!isJoin && !isQuit) return;
+
+    if (!result[curRegion]) {
+      result[curRegion] = {
+        join: new Array(MONTHS).fill(0),
+        quit: new Array(MONTHS).fill(0)
+      };
+    }
+
+    for (let m = 0; m < MONTHS; m++) {
+      const v = pn(row[startCol + m]);
+      if (isJoin) result[curRegion].join[m] = v;
+      if (isQuit) result[curRegion].quit[m] = v;
+    }
+  });
+
+  console.log('[Overall] Parsed regions:', Object.keys(result));
+  Object.entries(result).forEach(([k,v]) => {
+    console.log(`[Overall] ${k} join:`, v.join.slice(0,6), 'quit:', v.quit.slice(0,6));
+  });
   return result;
 }
 
@@ -439,18 +549,33 @@ function areaDisp(a){
 // ── LOAD ─────────────────────────────────────────────────
 async function loadData(){
   try{
-    const res=await fetch(API+'?t='+Date.now());
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),30000);
+    const res=await fetch(API+'?data=1&t='+Date.now(),{signal:controller.signal});
+    clearTimeout(timer);
     const json=await res.json();
     // Support both old format {data} and new format {summary, weekDetail}
     const summaryRows = json.summary || json.data;
     const {stores,blocks}=parseSummary(summaryRows);
     allStores=stores;
     weekList=blocks.map(b=>b.week);
-    // Parse FTE data from latest week detail
+    // Parse all weekly sheets (W20, W21, W22...) from new API format
+    allWeeklyData = {};
+    if(json.weekly){
+      Object.entries(json.weekly).forEach(([wk, rows]) => {
+        allWeeklyData[wk] = parseWeeklySheet(rows);
+      });
+    }
+    // Also support old format
     if(json.weekDetail && json.weekDetail.length>0){
-      weekStores=parseWeekDetail(json.weekDetail);
+      const latest = weekList[weekList.length-1];
+      if(latest) allWeeklyData[latest] = parseWeeklySheet(json.weekDetail);
     }
     document.getElementById('ts').textContent='Updated '+new Date(json.updated).toLocaleTimeString('en-GB');
+    // Parse overall by month
+    if (json.overall && json.overall.length > 0) {
+      overallData = parseOverall(json.overall);
+    }
     populateFilters();
     render();
   }catch(e){
@@ -489,34 +614,68 @@ function onFilter(){storePage=1;render();}
 
 // ── METRICS ──────────────────────────────────────────────
 function calcMetrics(stores,week){
-  let ideal=0,lack=0,need=0,res=0,hire=0,itv=0,pass=0,svc=0,kit=0,piz=0;
+  let ideal=0,actual=0,need=0,res=0,hire=0,itv=0,pass=0;
+  let svc=0,kit=0,piz=0; // lacking deltas from summary (for function chart)
   let fte=0,ft=0,ept=0,pt=0;
-  let hasFte=false;
-  const seenFte=new Set(); // prevent double-counting FTE if store appears multiple times
+  const seenFte=new Set();
+  const weekSheet = allWeeklyData[week] || {};
+
   stores.forEach(s=>{
-    ideal+=s.ideal;
-    const w=s.weekData[week]; if(!w) return;
-    lack+=w.lack; svc+=w.svc; kit+=w.kit; piz+=w.piz;
-    need+=(w.need!=null)?pn(w.need):(w.lack<0?-w.lack:0);
-    if(w.res!==null) res+=w.res;
-    if(w.hire!==null) hire+=w.hire;
-    if(w.itv!==null) itv+=w.itv;
-    if(w.pass!==null) pass+=w.pass;
-    // FTE: only add once per store (W20+), use total FTE value only
-    if(w.fte!==null && !seenFte.has(s.store)){
-      seenFte.add(s.store);
-      fte+=w.fte; ft+=w.ft??0; ept+=w.ept??0; pt+=w.pt??0; hasFte=true;
+    ideal += s.ideal;
+    // ── Actuals from weekly sheet (most accurate) ──
+    const ws = weekSheet[s.store];
+    if(ws){
+      actual += ws.actual;
+      res    += ws.resign;
+      need   += ws.need;
+      itv    += ws.itv;
+      pass   += ws.pass;
+      hire   += ws.hire;
+      // FTE from weekly sheet store total
+      if(!seenFte.has(s.store)){
+        seenFte.add(s.store);
+        fte += ws.fte||0; ft += ws.ft||0; ept += ws.ept||0; pt += ws.pt||0;
+      }
+    } else {
+      // Fallback to summary sheet if weekly sheet not available
+      const sw = s.weekData[week]; if(!sw) return;
+      actual += Math.max(0, s.ideal + sw.lack);
+      need   += Math.abs(sw.lack);
+      if(sw.res !==null) res  += sw.res;
+      if(sw.hire!==null) hire += sw.hire;
+      if(sw.itv !==null) itv  += sw.itv;
+      if(sw.pass!==null) pass += sw.pass;
+      if(sw.fte!==null && !seenFte.has(s.store)){
+        seenFte.add(s.store);
+        fte+=sw.fte; ft+=sw.ft??0; ept+=sw.ept??0; pt+=sw.pt??0;
+      }
+    }
+    // Function lacking deltas always from summary (for stacked bar chart)
+    const sw2 = s.weekData[week];
+    if(sw2){ svc+=sw2.svc; kit+=sw2.kit; piz+=sw2.piz; }
+  });
+
+  need = Math.round(need);
+  fte=Math.round(fte); ft=Math.round(ft); ept=Math.round(ept); pt=Math.round(pt);
+  const fr = ideal>0 ? Math.round(actual/ideal*100) : 0;
+  const svcActual = Math.max(0, ideal+svc);
+  const kitActual = Math.max(0, ideal+kit);
+  const pizActual = Math.max(0, ideal+piz);
+
+  // Aggregate FTE per function from weekly sheet funcs
+  const weekSheet2 = allWeeklyData[week] || {};
+  let svcFte=0, kitFte=0, pizFte=0;
+  stores.forEach(s=>{
+    const ws2 = weekSheet2[s.store];
+    if(ws2 && ws2.funcs){
+      svcFte += ws2.funcs['svc']?.fte || ws2.funcs['service']?.fte || 0;
+      kitFte += ws2.funcs['kit']?.fte || ws2.funcs['kitchen']?.fte || 0;
+      pizFte += ws2.funcs['piz']?.fte || ws2.funcs['pizza']?.fte   || 0;
     }
   });
-  // Round all to integers
-  need=Math.round(need);
-  fte=Math.round(fte); ft=Math.round(ft); ept=Math.round(ept); pt=Math.round(pt);
-  const actual=Math.max(0,ideal+lack);
-  const fr=ideal>0?Math.round(actual/ideal*100):0;
-  const svcActual=Math.max(0,ideal+svc);
-  const kitActual=Math.max(0,ideal+kit);
-  const pizActual=Math.max(0,ideal+piz);
-  return{ideal,actual,lack,need,res,hire,itv,pass,svc,kit,piz,fr,svcActual,kitActual,pizActual,fte,ft,ept,pt};
+  svcFte=Math.round(svcFte); kitFte=Math.round(kitFte); pizFte=Math.round(pizFte);
+
+  return{ideal,actual,need,res,hire,itv,pass,svc,kit,piz,fr,svcActual,kitActual,pizActual,fte,ft,ept,pt,svcFte,kitFte,pizFte};
 }
 
 function areaMetrics(week){
@@ -540,8 +699,6 @@ function render(){
 
   const m=calcMetrics(filt,activeWeek);
   const amd=areaMetrics(activeWeek);
-  const trend=weekList.map(w=>({week:w,...calcMetrics(filt,w)}));
-
   let html='';
 
   // ── AREA CARDS ──
@@ -557,58 +714,103 @@ function render(){
       <div class="astat"><span class="al">Resigned</span><span class="av r">${a.res}</span></div>
       <div class="astat"><span class="al">Need Recruit</span><span class="av o">${a.need}</span></div>
       <div class="astat"><span class="al">New Hire</span><span class="av g">${a.hire}</span></div>
-      <div class="astat"><span class="al">FTE / FT</span><span class="av" style="color:var(--cyan2)">${a.fte>0||a.ft>0?a.fte+' / '+a.ft:'–'}</span></div>
+      <div class="astat"><span class="al">Total FTE</span><span class="av" style="color:var(--cyan2)">${a.fte>0?a.fte:'–'}</span></div>
       <div class="prog"><div class="prog-fill" style="width:${pct}%"></div></div>
     </div>`;
   });
   html+=`</div>`;
 
-  // ── HERO ──
+  // ── HERO (includes FTE strip) ──
+  const fteAvail = m.fte > 0 || m.ft > 0;
+  const fv = v => fteAvail ? v : '–';
+  const fteFr = m.ideal > 0 ? Math.round(m.fte / m.ideal * 100) : 0;
+  const fteFrColor = fteFr >= 90 ? 'var(--teal1)' : fteFr >= 70 ? 'var(--orange)' : 'var(--red-s)';
+  const hcFrColor = m.fr >= 90 ? 'var(--teal1)' : m.fr >= 70 ? 'var(--orange)' : 'var(--red-s)';
+
   html+=`<div class="hero">
+    <!-- Week label -->
     <div>
       <div class="hero-week">${activeWeek}</div>
       <div class="hero-meta">${f.week==='ALL'?'Latest week':'Selected week'} · ${filt.length} stores</div>
     </div>
+
+    <!-- KPIs -->
     <div class="hero-kpis">
-      <div class="hkpi"><div class="hkpi-val" style="color:#FFF382">${m.ideal}</div><div class="hkpi-lbl">Ideal HC</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:#CCFBC8">${m.actual}</div><div class="hkpi-lbl">Actual HC</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:#F75B37">${m.res}</div><div class="hkpi-lbl">Resigned</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:#FFB020">${m.need}</div><div class="hkpi-lbl">Need Recruit</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:#9BDDE5">${m.hire}</div><div class="hkpi-lbl">New Hire</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:rgba(255,255,255,.7)">${m.itv}</div><div class="hkpi-lbl">Interview</div></div>
-      <div class="hkpi"><div class="hkpi-val" style="color:#CCFBC8">${m.pass}</div><div class="hkpi-lbl">Passed</div></div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#FFF382">${m.ideal}</div>
+        <div class="hkpi-lbl">Ideal HC</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#CCFBC8">${m.actual}</div>
+        <div class="hkpi-lbl">Actual HC</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#F75B37">${m.res}</div>
+        <div class="hkpi-lbl">Resigned</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#FFB020">${m.need}</div>
+        <div class="hkpi-lbl">Need Recruit</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#9BDDE5">${m.hire}</div>
+        <div class="hkpi-lbl">New Hire</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:rgba(255,255,255,.7)">${m.itv}</div>
+        <div class="hkpi-lbl">Interview</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#CCFBC8">${m.pass}</div>
+        <div class="hkpi-lbl">Passed</div>
+      </div>
+      <div class="hkpi" style="border-left:1px solid rgba(255,255,255,.15);margin-left:4px;padding-left:20px">
+        <div class="hkpi-val" style="color:var(--cyan2)">${fv(m.fte)}</div>
+        <div class="hkpi-lbl">Total FTE</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:var(--cyan1)">${fv(m.ft)}</div>
+        <div class="hkpi-lbl">FT</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:var(--rose2-light,#b57bff)">${fv(m.ept)}</div>
+        <div class="hkpi-lbl">EPT</div>
+      </div>
+      <div class="hkpi">
+        <div class="hkpi-val" style="color:#FFB020">${fv(m.pt)}</div>
+        <div class="hkpi-lbl">PT</div>
+      </div>
     </div>
-    <div class="hero-fr">Fill Rate<br><span style="font-family:var(--fh);font-size:26px;color:${m.fr>=90?'var(--teal1)':m.fr>=70?'var(--orange)':'var(--red-s)'}">${m.fr}%</span></div>
-  </div>`;
 
-  // ── KPI STRIP ──
-  html+=`<div class="kpi-strip">
-    <div class="kpi k0"><div class="kpi-lbl">Ideal Headcount</div><div class="kpi-val">${m.ideal}</div><div class="kpi-sub">Target</div></div>
-    <div class="kpi k1"><div class="kpi-lbl">Actual Headcount</div><div class="kpi-val">${m.actual}</div><div class="kpi-sub">Current staff</div></div>
-    <div class="kpi k2"><div class="kpi-lbl">Resigned</div><div class="kpi-val">${m.res}</div><div class="kpi-sub">This week</div></div>
-    <div class="kpi k3"><div class="kpi-lbl">Need to Recruit</div><div class="kpi-val">${m.need}</div><div class="kpi-sub">Open positions</div></div>
-    <div class="kpi k4"><div class="kpi-lbl">Fill Rate</div><div class="kpi-val">${m.fr}%</div><div class="kpi-sub">Actual / Ideal</div></div>
-  </div>`;
-
-  // ── FTE STRIP ──
-  const fteAvail = m.fte > 0 || m.ft > 0;
-  const fv = v => fteAvail ? v : '–';
-  html+=`<div class="fte-strip">
-    <div class="fte-card fte"><div class="fte-lbl">Total FTE</div><div class="fte-val">${fv(m.fte)}</div><div class="fte-sub">Full-time equivalent${!fteAvail?' · N/A before W20':''}</div></div>
-    <div class="fte-card ft"><div class="fte-lbl">FT — Full Time</div><div class="fte-val">${fv(m.ft)}</div><div class="fte-sub">Full-time headcount</div></div>
-    <div class="fte-card ept"><div class="fte-lbl">EPT — Extended PT</div><div class="fte-val">${fv(m.ept)}</div><div class="fte-sub">Extended part-time</div></div>
-    <div class="fte-card pt"><div class="fte-lbl">PT — Part Time</div><div class="fte-val">${fv(m.pt)}</div><div class="fte-sub">Part-time headcount</div></div>
+    <!-- Fill rates -->
+    <div style="text-align:right;display:flex;flex-direction:column;gap:10px;align-items:flex-end">
+      <div>
+        <div style="font-family:var(--fm);font-size:9px;color:rgba(255,255,255,.4);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px">Fill Rate (HC)</div>
+        <div style="font-family:var(--fh);font-weight:800;font-size:26px;line-height:1;color:${hcFrColor}">${m.fr}%</div>
+        <div style="font-family:var(--fm);font-size:9px;color:rgba(255,255,255,.3);margin-top:2px">Actual / Ideal</div>
+      </div>
+      <div>
+        <div style="font-family:var(--fm);font-size:9px;color:rgba(255,255,255,.4);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px">Fill Rate (FTE)</div>
+        <div style="font-family:var(--fh);font-weight:800;font-size:26px;line-height:1;color:${fteAvail?fteFrColor:'rgba(255,255,255,.25)'}">${fteAvail?fteFr+'%':'–'}</div>
+        <div style="font-family:var(--fm);font-size:9px;color:rgba(255,255,255,.3);margin-top:2px">FTE / Ideal</div>
+      </div>
+    </div>
   </div>`;
 
   // ── CHARTS ──
-  html+=`<div class="charts-grid">
-    <div class="card">
-      <div class="card-hd"><span class="card-title">Resigned vs New Hire — Weekly Trend</span><span class="card-sub">W1 → ${weekList[weekList.length-1]}</span></div>
-      <div class="ch"><canvas id="cTrend"></canvas></div>
+  html+=`<div class="charts-2col">
+    <div class="card overall-card">
+      <div class="card-hd"><span class="card-title">Join &amp; Quit by Month</span><span class="card-sub">2026 · by Region</span></div>
+      <div class="overall-grid">
+        <div class="overall-region"><div class="overall-region-label" style="color:var(--hna)">North (HNA)</div><div class="ch-sm"><canvas id="cOverall0"></canvas></div></div>
+        <div class="overall-region"><div class="overall-region-label" style="color:var(--hcm)">South (HCM)</div><div class="ch-sm"><canvas id="cOverall1"></canvas></div></div>
+        <div class="overall-region"><div class="overall-region-label" style="color:var(--dna)">Central (DNA)</div><div class="ch-sm"><canvas id="cOverall2"></canvas></div></div>
+        <div class="overall-region"><div class="overall-region-label" style="color:var(--ipp)">IPP</div><div class="ch-sm"><canvas id="cOverall3"></canvas></div></div>
+      </div>
     </div>
     <div class="card">
-      <div class="card-hd"><span class="card-title">Headcount by Function</span><span class="card-sub">${activeWeek} · each bar = % of Ideal HC</span></div>
-      <div class="ch"><canvas id="cFunc"></canvas></div>
+      <div class="card-hd"><span class="card-title">HC &amp; FTE by Function</span><span class="card-sub">${activeWeek} · % theo actual+need · FTE W20+</span></div>
+      <div id="cFuncNew" style="padding:12px 4px 4px"></div>
     </div>
   </div>`;
 
@@ -624,16 +826,17 @@ function render(){
     </div>
     <div class="twrap"><table>
       <thead><tr>
-        <th>Area</th><th>Store</th><th>AM/SRM</th>
-        <th class="r">Ideal</th><th class="r">Actual</th>
-        <th class="r">Svc</th><th class="r">Kit</th><th class="r">Piz</th>
-        <th class="r">Resigned</th><th class="r">Need</th>
-        <th class="r">Itv</th><th class="r">Passed</th><th class="r">Hire</th>
-        <th style="min-width:80px">Fill%</th><th class="r">Gap</th>
-        <th class="r fte-h fte-divider">FTE</th>
-        <th class="r fte-h">FT</th>
-        <th class="r fte-h">EPT</th>
-        <th class="r fte-h">PT</th>
+        <th class="th-area">Area</th><th class="th-store">Store</th><th class="th-am">AM/SRM</th>
+        <th class="r th-num">Ideal</th><th class="r th-num">Actual</th>
+        <th class="r th-func">Ser</th><th class="r th-func">Kit</th><th class="r th-func">Piz</th><th class="r th-func">Oth</th>
+        <th class="r th-num">Resign</th><th class="r th-num">Need</th>
+        <th class="r th-num">Itv</th><th class="r th-num">Pass</th><th class="r th-num">Hire</th>
+        <th class="th-bar">Fill Rate (HC)</th>
+        <th class="r fte-h fte-divider th-num">FTE</th>
+        <th class="r fte-h th-num">FT</th>
+        <th class="r fte-h th-num">EPT</th>
+        <th class="r fte-h th-num">PT</th>
+        <th class="th-bar fte-h">FTE Fill Rate</th>
       </tr></thead>
       <tbody>${page.map(r=>{
         const ak=areaKey(r.area);
@@ -642,24 +845,30 @@ function render(){
         const cls=pct>=90?'c-g':pct>=70?'c-a':'c-r';
         const gap=r.actual-r.ideal;
         const dash=(v,c)=>v!==0?`<td class="mn ${c}">${v}</td>`:`<td class="mn" style="color:var(--text3)">–</td>`;
+        const ftePct2 = r.fte!=null&&r.ideal>0?Math.min(Math.round(r.fte/r.ideal*100),100):0;
+        const fteCls2 = ftePct2>=90?'c-g':ftePct2>=70?'c-a':'c-r';
         return`<tr>
-          <td><span class="atag t-${ak}">${ad}</span></td>
-          <td class="td-s">${r.store}</td>
-          <td class="td-am">${r.am}</td>
+          <td class="td-area"><span class="atag t-${ak}">${ad}</span></td>
+          <td class="td-s td-store">${r.store}</td>
+          <td class="td-am td-amcol">${r.am}</td>
           <td class="mn">${r.ideal}</td>
           <td class="mn">${r.actual}</td>
           <td class="mn ${r.svc<0?'rs':''}">${r.svc!==0?(r.svc>0?'+':'')+r.svc:'–'}</td>
           <td class="mn ${r.kit<0?'rs':''}">${r.kit!==0?(r.kit>0?'+':'')+r.kit:'–'}</td>
           <td class="mn ${r.piz<0?'rs':''}">${r.piz!==0?(r.piz>0?'+':'')+r.piz:'–'}</td>
+          <td class="mn ${r.oth<0?'rs':''}">${r.oth!==0?(r.oth>0?'+':'')+r.oth:'–'}</td>
           ${dash(r.res,'rs')}
           <td class="mn nd">${r.need>0?r.need:r.need<0?r.need:'–'}</td>
           ${dash(r.itv,'')}${dash(r.pass,'gp')}${dash(r.hire,'gp')}
           <td><div class="mbar"><div class="mbt"><div class="mbf ${cls}" style="width:${pct}%"></div></div><span class="mbp">${pct}%</span></div></td>
-          <td class="mn ${gap>=0?'gp':'gn'}">${gap>=0?'+':''}${gap}</td>
           <td class="mn tc fte-cell fte-divider">${r.fte!=null?r.fte:'–'}</td>
           <td class="mn tc fte-cell">${r.ft!=null?r.ft:'–'}</td>
           <td class="mn pp fte-cell">${r.ept!=null?r.ept:'–'}</td>
           <td class="mn og fte-cell">${r.pt!=null?r.pt:'–'}</td>
+          <td class="fte-cell">${r.fte!=null&&r.ideal>0?
+            \`<div class="mbar"><div class="mbt"><div class="mbf \${fteCls2}" style="width:\${ftePct2}%"></div></div><span class="mbp">\${ftePct2}%</span></div>\`
+            :'<span style="color:var(--text3);font-family:var(--fm);font-size:11px">–</span>'}
+          </td>
         </tr>`;
       }).join('')}</tbody>
     </table></div>
@@ -672,33 +881,56 @@ function render(){
 
   document.getElementById('content').innerHTML=html;
   destroyCharts();
-  drawTrend(trend);
-  drawFunc(m);
+  drawOverall();
+  drawFuncBars(m);
 }
 
 function buildStoreRows(stores,week,func){
+  const weekSheet = allWeeklyData[week] || {};
   return stores.map(s=>{
-    const w=s.weekData[week]||{};
-    const lack=w.lack??0;
-    const actual=Math.max(0,s.ideal+lack);
+    const sw  = s.weekData[week] || {};  // summary sheet data (for FTE, function deltas)
+    const ws  = weekSheet[s.store];       // weekly sheet data (for actual HC metrics)
+    const lack = sw.lack ?? 0;
+
+    // Actuals: prefer weekly sheet, fallback to summary
+    const actual = ws ? ws.actual : Math.max(0, s.ideal + lack);
+    const res    = ws ? ws.resign : (sw.res  ?? 0);
+    const need   = ws ? ws.need   : Math.abs(lack);
+    const itv    = ws ? ws.itv    : (sw.itv  ?? 0);
+    const pass   = ws ? ws.pass   : (sw.pass ?? 0);
+    const hire   = ws ? ws.hire   : (sw.hire ?? 0);
+
+    // FTE: from weekly sheet store total, fallback to summary
+    const fteVal = ws ? ws.fte : (sw.fte ?? null);
+    const ftVal  = ws ? ws.ft  : (sw.ft  ?? null);
+    const eptVal = ws ? ws.ept : (sw.ept ?? null);
+    const ptVal  = ws ? ws.pt  : (sw.pt  ?? null);
+
+    // Other delta from weekly sheet funcs
+    const othVal = ws && ws.funcs && ws.funcs['other']
+      ? (ws.funcs['other'].actual - (ws.funcs['other'].ideal||0)) : (sw.oth??0);
     return{
-      area:s.area,store:s.store,am:s.am,
-      ideal:s.ideal,actual,
-      svc:w.svc??0,kit:w.kit??0,piz:w.piz??0,
-      need:(w.need!=null)?Math.round(w.need):(lack<0?-lack:0),
-      res:w.res??0,itv:w.itv??0,pass:w.pass??0,hire:w.hire??0,
-      // FTE from weekData (W20+), rounded to 0 decimal
-      fte: w.fte!=null?Math.round(w.fte):null,
-      ft:  w.ft !=null?Math.round(w.ft) :null,
-      ept: w.ept!=null?Math.round(w.ept):null,
-      pt:  w.pt !=null?Math.round(w.pt) :null,
+      area:s.area, store:s.store, am:s.am,
+      ideal:s.ideal, actual,
+      svc:sw.svc??0, kit:sw.kit??0, piz:sw.piz??0, oth: othVal,
+      need: Math.round(need),
+      res, itv, pass, hire,
+      fte: fteVal!=null ? Math.round(fteVal) : null,
+      ft:  ftVal !=null ? Math.round(ftVal)  : null,
+      ept: eptVal!=null ? Math.round(eptVal) : null,
+      pt:  ptVal !=null ? Math.round(ptVal)  : null,
     };
   }).filter(r=>{
     if(func==='service') return r.svc!==0;
     if(func==='kitchen') return r.kit!==0;
-    if(func==='pizza') return r.piz!==0;
+    if(func==='pizza')   return r.piz!==0;
     return true;
-  }).sort((a,b)=>b.need-a.need);
+  }).sort((a,b)=>{
+    const areaOrder={HCM:0,HNA:1,DNA:2,NTR:3,IPP:4};
+    const ao=(areaOrder[areaDisp(a.area)]??9)-(areaOrder[areaDisp(b.area)]??9);
+    if(ao!==0) return ao;
+    return a.am.localeCompare(b.am);
+  });
 }
 
 function destroyCharts(){
@@ -715,80 +947,150 @@ const CO={
   }
 };
 
-function drawTrend(data){
-  const el=document.getElementById('cTrend'); if(!el) return;
-  const d=data.slice(-16);
-  charts.trend=new Chart(el,{
-    type:'line',
-    data:{
-      labels:d.map(x=>x.week),
-      datasets:[
-        {label:'Resigned',data:d.map(x=>x.res),borderColor:'#F75B37',backgroundColor:'rgba(247,91,55,.08)',tension:.4,pointRadius:3,borderWidth:2,fill:true},
-        {label:'New Hire',data:d.map(x=>x.hire),borderColor:'#5FA395',backgroundColor:'rgba(95,163,149,.08)',tension:.4,pointRadius:3,borderWidth:2,fill:true},
-      ]
-    },
-    options:{...CO,scales:{x:{...CO.scales.x},y:{...CO.scales.y,min:0,ticks:{color:'#8C8880',font:{family:'DM Mono',size:10}},grid:{color:'rgba(200,194,184,.4)'}}}}
-  });
-}
-
-function drawFunc(m){
-  const el=document.getElementById('cFunc'); if(!el) return;
-  const ideal=m.ideal||1;
-  const p=v=>parseFloat(Math.max(v/ideal*100,0).toFixed(1));
-
-  // Per function: actual = ideal + lacking (lacking is negative when short)
-  // actual_svc = ideal + svc (svc is the delta)
-  const svcActPct = p(m.svcActual);
-  const kitActPct = p(m.kitActual);
-  const pizActPct = p(m.pizActual);
-
-  // Resigned per func: use total resigned / 3 as estimate (not tracked per func in summary)
-  const resEach = p(m.res / 3);
-
-  // Need per func = abs(lacking)
-  const svcNeedPct = p(Math.abs(m.svc));
-  const kitNeedPct = p(Math.abs(m.kit));
-  const pizNeedPct = p(Math.abs(m.piz));
-
-  // Gap = whatever's left to reach 100%
-  const gap = fn => Math.max(parseFloat((100 - fn.act - fn.res - fn.need).toFixed(1)), 0);
-  const svcGap = gap({act:svcActPct, res:resEach, need:svcNeedPct});
-  const kitGap = gap({act:kitActPct, res:resEach, need:kitNeedPct});
-  const pizGap = gap({act:pizActPct, res:resEach, need:pizNeedPct});
-
-  charts.func=new Chart(el,{
-    type:'bar',
-    data:{
-      labels:['Service','Kitchen','Pizza'],
-      datasets:[
-        {label:'Actual HC',       data:[svcActPct, kitActPct, pizActPct], backgroundColor:'#5FA395', borderWidth:0, stack:'s',
-         borderRadius:{topLeft:0,topRight:0,bottomLeft:5,bottomRight:5}},
-        {label:'Resigned',        data:[resEach,   resEach,   resEach],   backgroundColor:'#F75B37', borderWidth:0, stack:'s'},
-        {label:'Need to Recruit', data:[svcNeedPct,kitNeedPct,pizNeedPct],backgroundColor:'#BF6B21', borderWidth:0, stack:'s'},
-        {label:'Gap',             data:[svcGap,    kitGap,    pizGap],    backgroundColor:'#E8E4DE', borderWidth:0, stack:'s',
-         borderRadius:{topLeft:5,topRight:5,bottomLeft:0,bottomRight:0}},
-      ]
-    },
-    options:{
-      responsive:true,maintainAspectRatio:false,
-      plugins:{
-        legend:{position:'bottom',labels:{color:'#4A5268',font:{family:'DM Mono',size:10},boxWidth:10,padding:12}},
-        tooltip:{callbacks:{label:ctx=>{
-          const hc=Math.round(ctx.parsed.y*ideal/100);
-          return ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}% ≈ ${hc} HC`;
-        }}}
+function drawOverall(){
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  // Region keys must match exactly what's in col 1 of overall sheet
+  // Confirmed: "North", "South", "Central", "IPP"
+  const regions=[
+    {key:'North',   label:'North (HNA)',  color:'#5FA395'},
+    {key:'South',   label:'South (HCM)',  color:'#02499D'},
+    {key:'Central', label:'Central (DNA)',color:'#BF6B21'},
+    {key:'IPP',     label:'IPP',          color:'#B85D77'},
+  ];
+  const findRegion=k=>{
+    if(overallData[k]) return overallData[k];
+    const keys=Object.keys(overallData);
+    const match=keys.find(r=>r.trim().toLowerCase()===k.trim().toLowerCase()||
+                             r.toLowerCase().includes(k.toLowerCase())||
+                             k.toLowerCase().includes(r.toLowerCase()));
+    return match?overallData[match]:null;
+  };
+  console.log('[Overall] Available regions:', Object.keys(overallData));
+  regions.forEach((r,i)=>{
+    const el=document.getElementById('cOverall'+i); if(!el) return;
+    const data=findRegion(r.key);
+    const jv=data?data.join:new Array(12).fill(0);
+    const qv=data?data.quit:new Array(12).fill(0);
+    const lastM=Math.max(
+      jv.reduce((a,v,i)=>v!==0?i:a,-1),
+      qv.reduce((a,v,i)=>v!==0?i:a,-1)
+    );
+    const lbs=MONTHS.slice(0,lastM>=0?lastM+1:12);
+    const jd=jv.slice(0,lbs.length);
+    const qd=qv.slice(0,lbs.length);
+    charts['overall'+i]=new Chart(el,{
+      type:'bar',
+      data:{
+        labels:lbs,
+        datasets:[
+          {label:'Join',data:jd,backgroundColor:r.color,borderWidth:0,borderRadius:3},
+          {label:'Quit',data:qd,backgroundColor:'rgba(247,91,55,.8)',borderWidth:0,borderRadius:3},
+        ]
       },
-      scales:{
-        x:{stacked:true,ticks:{color:'#4A5268',font:{family:'DM Mono',size:11}},grid:{display:false}},
-        y:{stacked:true,min:0,max:100,ticks:{color:'#8C8880',font:{family:'DM Mono',size:10},callback:v=>v+'%'},grid:{color:'rgba(200,194,184,.4)'}}
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{labels:{color:'#4A5268',font:{family:'DM Mono',size:9},boxWidth:8,padding:8}},
+          tooltip:{callbacks:{label:ctx=>` ${ctx.dataset.label}: ${ctx.parsed.y}`}}
+        },
+        scales:{
+          x:{ticks:{color:'#8C8880',font:{family:'DM Mono',size:9}},grid:{display:false}},
+          y:{ticks:{color:'#8C8880',font:{family:'DM Mono',size:9}},grid:{color:'rgba(200,194,184,.4)'},min:0}
+        }
       }
-    }
+    });
   });
 }
 
-function changePage(dir){storePage+=dir;render();}
-loadData();
-setInterval(loadData,5*60*1000);
-</script>
-</body>
-</html>
+function drawFuncBars(m) {
+  const el = document.getElementById('cFuncNew');
+  if (!el) return;
+
+  // Per-function ideal: use proportion of total ideal from summary svc/kit/piz ratios
+  // We use actual counts directly and compute % vs total ideal
+  const totalIdeal = m.ideal || 1;
+
+  const funcs = [
+    {
+      label: 'Service',
+      actual: m.svcActual || 0,
+      fte:    m.svcFte    || 0,
+      need:   Math.max(0, -m.svc),   // svc = lacking delta (negative = need)
+      color:  '#059AB2',
+      fteColor: '#5FA395',
+    },
+    {
+      label: 'Kitchen',
+      actual: m.kitActual || 0,
+      fte:    m.kitFte    || 0,
+      need:   Math.max(0, -m.kit),
+      color:  '#02499D',
+      fteColor: '#3577be',
+    },
+    {
+      label: 'Pizza',
+      actual: m.pizActual || 0,
+      fte:    m.pizFte    || 0,
+      need:   Math.max(0, -m.piz),
+      color:  '#BF6B21',
+      fteColor: '#d48a3a',
+    },
+  ];
+
+  // Use per-function actual as denominator baseline (actual+need = rough ideal)
+  el.innerHTML = `
+  <div style="padding:0 8px 8px">
+    ${funcs.map(fn => {
+      const fnIdeal = fn.actual + fn.need || 1;
+      const actPct  = Math.min(Math.round(fn.actual / fnIdeal * 100), 100);
+      const ftePct  = fn.fte > 0 ? Math.min(Math.round(fn.fte / fnIdeal * 100), 100) : 0;
+      const actColor = actPct >= 90 ? '#5FA395' : actPct >= 70 ? '#FFC107' : '#F75B37';
+      return `
+      <div style="margin-bottom:14px">
+        <!-- Header row -->
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px">
+          <span style="font-family:var(--fh);font-weight:800;font-size:13px;color:var(--text1)">${fn.label}</span>
+          <div style="display:flex;gap:10px;align-items:center">
+            <span style="font-family:var(--fm);font-size:10px;color:var(--text2)">Actual <b style="color:var(--text1)">${fn.actual}</b></span>
+            ${fn.fte > 0 ? `<span style="font-family:var(--fm);font-size:10px;color:var(--text2)">FTE <b style="color:var(--text1)">${fn.fte}</b></span>` : ''}
+            ${fn.need > 0
+              ? `<span style="background:rgba(247,91,55,.12);color:var(--red-s);font-family:var(--fm);font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px">Need ${fn.need}</span>`
+              : `<span style="background:rgba(141,216,141,.18);color:var(--teal2);font-family:var(--fm);font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px">Đủ ✓</span>`
+            }
+          </div>
+        </div>
+        <!-- HC bar -->
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+          <span style="font-family:var(--fm);font-size:9px;color:var(--text3);width:26px;flex-shrink:0">HC%</span>
+          <div style="flex:1;background:var(--bg3);border-radius:3px;height:16px;position:relative;overflow:hidden">
+            <div style="position:absolute;left:0;top:0;height:100%;width:${actPct}%;background:${fn.color};border-radius:3px;transition:width .4s"></div>
+            <div style="position:absolute;left:0;top:0;height:100%;width:100%;display:flex;align-items:center;justify-content:center">
+              <span style="font-family:var(--fm);font-size:9px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)">${actPct}%</span>
+            </div>
+          </div>
+          <span style="font-family:var(--fm);font-size:10px;font-weight:700;width:32px;text-align:right;color:${actColor}">${actPct}%</span>
+        </div>
+        <!-- FTE bar -->
+        ${fn.fte > 0 ? `
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="font-family:var(--fm);font-size:9px;color:var(--text3);width:26px;flex-shrink:0">FTE%</span>
+          <div style="flex:1;background:var(--bg3);border-radius:3px;height:16px;position:relative;overflow:hidden">
+            <div style="position:absolute;left:0;top:0;height:100%;width:${ftePct}%;background:${fn.fteColor};border-radius:3px;opacity:.85;transition:width .4s"></div>
+            <div style="position:absolute;left:0;top:0;height:100%;width:100%;display:flex;align-items:center;justify-content:center">
+              <span style="font-family:var(--fm);font-size:9px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)">${ftePct}%</span>
+            </div>
+          </div>
+          <span style="font-family:var(--fm);font-size:10px;font-weight:700;width:32px;text-align:right;color:var(--text2)">${ftePct}%</span>
+        </div>` : ''}
+      </div>`;
+    }).join('')}
+    <!-- Legend -->
+    <div style="display:flex;gap:12px;margin-top:4px;padding-top:8px;border-top:1px solid var(--bg3)">
+      <span style="font-family:var(--fm);font-size:9px;color:var(--text3)">% tính theo (Actual + Need)</span>
+      <span style="font-family:var(--fm);font-size:9px;color:var(--text3)">· FTE chỉ có từ W20+</span>
+    </div>
+  </div>`;
+}
+
+
+
